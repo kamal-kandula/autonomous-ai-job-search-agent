@@ -7,6 +7,8 @@ from pydantic import BaseModel, Field
 
 from . import core
 from .applications import ApplicationStore
+from .postgres_applications import PostgresApplicationStore
+from .cache import RedisJobCache
 from .drafting import draft_application_material
 from .resume import extract_resume_text, parse_resume_text
 from .providers import GreenhouseProvider, LeverProvider, extract_required_experience, extract_skills
@@ -55,6 +57,11 @@ class TransitionRequest(BaseModel):
 def _store() -> ApplicationStore:
     path = Path(os.environ.get("APPLICATION_DB_PATH", "data/applications.sqlite3"))
     path.parent.mkdir(parents=True, exist_ok=True)
+    backend = os.environ.get("APPLICATION_STORE_BACKEND", "sqlite").casefold()
+    if backend == "postgres":
+        return PostgresApplicationStore()
+    if backend != "sqlite":
+        raise RuntimeError("APPLICATION_STORE_BACKEND must be sqlite or postgres")
     return ApplicationStore(path)
 
 
@@ -82,7 +89,11 @@ def discover(payload: DiscoverRequest) -> dict[str, Any]:
             if payload.provider == "greenhouse"
             else LeverProvider(payload.board, company_name=payload.company_name)
         )
-        jobs = provider.fetch_jobs()
+        if os.environ.get("REDIS_URL"):
+            cache = RedisJobCache()
+            jobs = cache.get_or_fetch(f"ats:{payload.provider}:{payload.board}:{payload.company_name or ''}", provider.fetch_jobs)
+        else:
+            jobs = provider.fetch_jobs()
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except Exception as exc:
