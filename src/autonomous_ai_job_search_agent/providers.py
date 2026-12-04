@@ -24,7 +24,8 @@ def _plain_text(value: str | None) -> str:
         return ""
     value = re.sub(r"(?is)<(script|style).*?>.*?</\1>", " ", value)
     value = re.sub(r"(?s)<[^>]+>", " ", value)
-    return re.sub(r"\s+", " ", value).strip()
+    value = re.sub(r"\s+", " ", value).strip()
+    return re.sub(r"\s+([,.!?;:])", r"\1", value)
 
 
 class GreenhouseProvider:
