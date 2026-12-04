@@ -7,6 +7,8 @@ from pydantic import BaseModel, Field
 
 from . import core
 from .applications import ApplicationStore
+from .drafting import draft_application_material
+from .resume import extract_resume_text, parse_resume_text
 from .providers import GreenhouseProvider, LeverProvider, extract_skills
 from .workflow import Status
 
@@ -24,10 +26,19 @@ class AnalyzeRequest(BaseModel):
 class DiscoverRequest(BaseModel):
     provider: str = Field(pattern="^(greenhouse|lever)$")
     board: str = Field(min_length=1, max_length=100)
-    candidate_skills: list[str] = []
+    candidate_skills: list[str] = Field(default_factory=list)
     candidate_experience_years: float = Field(default=0, ge=0)
     candidate_location: str = ""
     candidate_employment_type: str = "Full-time"
+
+
+class ResumeTextRequest(BaseModel):
+    resume_text: str = Field(min_length=1)
+
+
+class DraftRequest(BaseModel):
+    resume_text: str = Field(min_length=1)
+    job: dict[str, Any]
 
 
 class CreateApplicationRequest(BaseModel):
@@ -121,3 +132,31 @@ def transition_application(job_id: str, payload: TransitionRequest):
         raise HTTPException(status_code=403, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@app.post("/resume/parse")
+def parse_resume(payload: ResumeTextRequest):
+    try:
+        return parse_resume_text(payload.resume_text)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.post("/draft")
+def draft(payload: DraftRequest):
+    if not os.environ.get("ANTHROPIC_API_KEY"):
+        raise HTTPException(status_code=503, detail="ANTHROPIC_API_KEY is required for application drafting")
+    try:
+        import anthropic
+        client = anthropic.Anthropic()
+        draft_text = draft_application_material(
+            client,
+            payload.resume_text,
+            payload.job,
+            model=os.environ.get("ANTHROPIC_MODEL", "claude-sonnet-4-5"),
+        )
+        return {"draft": draft_text, "requires_human_review": True}
+    except ImportError as exc:
+        raise HTTPException(status_code=503, detail="Install optional dependencies with pip install -e '.[llm]'") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
