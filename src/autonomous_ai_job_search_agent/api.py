@@ -119,6 +119,7 @@ def discover(payload: DiscoverRequest) -> dict[str, Any]:
             result = graph.invoke({
                 "provider": payload.provider, "board": payload.board,
                 "company_name": payload.company_name,
+                "discovered_jobs": jobs,
                 "candidate_skills": payload.candidate_skills,
                 "candidate_experience_years": payload.candidate_experience_years,
                 "candidate_location": payload.candidate_location,
