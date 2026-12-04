@@ -91,6 +91,7 @@ Example `POST /discover` body:
 {
   "provider": "greenhouse",
   "board": "example",
+  "company_name": "Example Incorporated",
   "candidate_skills": ["Python", "SQL", "Spark"],
   "candidate_experience_years": 4,
   "candidate_location": "Remote - US",
@@ -98,7 +99,7 @@ Example `POST /discover` body:
 }
 ```
 
-The `board` value is the public Greenhouse board token or Lever site slug. Use a company board that publicly exposes postings.
+The `board` value is the public Greenhouse board token or Lever site slug. Use `company_name` to provide the human-readable company label returned with the normalized jobs; if omitted, the board token or site slug is used.
 
 ### Track an application
 
