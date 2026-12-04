@@ -9,7 +9,7 @@ from . import core
 from .applications import ApplicationStore
 from .drafting import draft_application_material
 from .resume import extract_resume_text, parse_resume_text
-from .providers import GreenhouseProvider, LeverProvider, extract_skills
+from .providers import GreenhouseProvider, LeverProvider, extract_required_experience, extract_skills
 from .workflow import Status
 
 app = FastAPI(
@@ -92,7 +92,7 @@ def discover(payload: DiscoverRequest) -> dict[str, Any]:
         records.append({
             **job,
             "skills": extract_skills(job.get("description", "")),
-            "experience_years": 0,
+            "experience_years": extract_required_experience(job.get("description", "")),
             "candidate_skills": payload.candidate_skills,
             "candidate_experience_years": payload.candidate_experience_years,
             "candidate_location": payload.candidate_location,
