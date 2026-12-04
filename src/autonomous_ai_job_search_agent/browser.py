@@ -22,6 +22,13 @@ async def fetch_public_job_page(url: str) -> dict[str, str]:
     async with async_playwright() as playwright:
         browser = await playwright.chromium.launch(headless=True)
         page = await browser.new_page()
+        async def guard(route):
+            request_url = urlparse(route.request.url)
+            if request_url.scheme == "https" and request_url.hostname in ALLOWED_HOSTS:
+                await route.continue_()
+            else:
+                await route.abort()
+        await page.route("**/*", guard)
         try:
             await page.goto(url, wait_until="domcontentloaded", timeout=20000)
             title = await page.title()
