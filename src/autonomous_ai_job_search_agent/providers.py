@@ -91,3 +91,24 @@ class LeverProvider:
                 "source_updated_at": item.get("createdAt"),
             })
         return jobs
+
+
+SKILL_TERMS = (
+    "Python", "SQL", "Java", "JavaScript", "TypeScript", "C++", "Go", "Scala",
+    "Spark", "PySpark", "Airflow", "dbt", "Snowflake", "BigQuery", "Databricks",
+    "AWS", "Azure", "GCP", "Docker", "Kubernetes", "Terraform", "Kafka",
+    "FastAPI", "Django", "React", "Machine Learning", "Deep Learning",
+    "NLP", "LLM", "RAG", "LangChain", "LangGraph", "PyTorch", "TensorFlow",
+    "PostgreSQL", "MongoDB", "Redis", "ETL", "ELT",
+)
+
+
+def extract_skills(text: str) -> list[str]:
+    """Extract only exact vocabulary matches; this is a transparent baseline, not an NLP parser."""
+    lowered = text.casefold()
+    found = []
+    for skill in SKILL_TERMS:
+        pattern = r"(?<![a-z0-9])" + re.escape(skill.casefold()) + r"(?![a-z0-9])"
+        if re.search(pattern, lowered):
+            found.append(skill)
+    return sorted(found, key=str.casefold)
