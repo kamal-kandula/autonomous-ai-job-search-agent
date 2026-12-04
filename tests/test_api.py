@@ -13,19 +13,25 @@ def test_health_endpoint():
 
 
 def test_discover_ranks_normalized_public_jobs(monkeypatch):
-    def fake_fetch_jobs(self):
-        return [{
-            "job_id": "greenhouse:1",
-            "provider": "greenhouse",
-            "company": "example",
-            "title": "Data Engineer",
-            "location": "unknown",
-            "employment_type": "unknown",
-            "description": "Python SQL Spark",
-            "url": "https://example.org/jobs/1",
-        }]
+    def fake_provider(board, company_name=None):
+        assert board == "example"
+        assert company_name == "Example Incorporated"
 
-    monkeypatch.setattr(api.GreenhouseProvider, "fetch_jobs", fake_fetch_jobs)
+        class Provider:
+            def fetch_jobs(self):
+                return [{
+                    "job_id": "greenhouse:1",
+                    "provider": "greenhouse",
+                    "company": company_name,
+                    "title": "Data Engineer",
+                    "location": "unknown",
+                    "employment_type": "unknown",
+                    "description": "Python SQL Spark",
+                    "url": "https://example.org/jobs/1",
+                }]
+        return Provider()
+
+    monkeypatch.setattr(api, "GreenhouseProvider", fake_provider)
     response = client.post("/discover", json={
         "provider": "greenhouse",
         "board": "example",
