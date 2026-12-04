@@ -1,0 +1,61 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: job-search-agent
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: job-search-agent
+  template:
+    metadata:
+      labels:
+        app: job-search-agent
+    spec:
+      containers:
+        - name: api
+          image: autonomous-ai-job-search-agent:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8000
+          env:
+            - name: APPLICATION_DB_PATH
+              value: /app/data/applications.sqlite3
+            - name: APPLICATION_STORE_BACKEND
+              value: sqlite
+            - name: ANTHROPIC_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: job-search-agent-secrets
+                  key: anthropic-api-key
+                  optional: true
+          volumeMounts:
+            - name: application-data
+              mountPath: /app/data
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 20
+            periodSeconds: 20
+      volumes:
+        - name: application-data
+          persistentVolumeClaim:
+            claimName: job-search-agent-data
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: job-search-agent-data
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 1Gi
