@@ -1,15 +1,123 @@
-from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel
+import os
+from pathlib import Path
 from typing import Any
+
+from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel, Field
+
 from . import core
-app=FastAPI(title="Autonomous AI Job Search & Application Agent",version="1.0.0",description="Portfolio reference API")
+from .applications import ApplicationStore
+from .providers import GreenhouseProvider, LeverProvider, extract_skills
+from .workflow import Status
+
+app = FastAPI(
+    title="Autonomous AI Job Search & Application Agent",
+    version="2.0.0",
+    description="Public ATS discovery, explainable candidate matching, and human-supervised application tracking.",
+)
+
+
 class AnalyzeRequest(BaseModel):
-    records: list[dict[str,Any]]
+    records: list[dict[str, Any]]
+
+
+class DiscoverRequest(BaseModel):
+    provider: str = Field(pattern="^(greenhouse|lever)$")
+    board: str = Field(min_length=1, max_length=100)
+    candidate_skills: list[str] = []
+    candidate_experience_years: float = Field(default=0, ge=0)
+    candidate_location: str = ""
+    candidate_employment_type: str = "Full-time"
+
+
+class CreateApplicationRequest(BaseModel):
+    job: dict[str, Any]
+    notes: str = ""
+
+
+class TransitionRequest(BaseModel):
+    target: Status
+    human_approved: bool = False
+
+
+def _store() -> ApplicationStore:
+    path = Path(os.environ.get("APPLICATION_DB_PATH", "data/applications.sqlite3"))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    return ApplicationStore(path)
+
+
 @app.get("/health")
-def health(): return {"status":"ok","service":"autonomous_ai_job_search_agent"}
+def health() -> dict[str, str]:
+    return {"status": "ok", "service": "autonomous_ai_job_search_agent"}
+
+
 @app.post("/analyze")
 def analyze(payload: AnalyzeRequest):
-    errors=core.validate_records(payload.records)
-    if errors: raise HTTPException(status_code=422,detail=errors)
-    try: return {"result":core.analyze(payload.records)}
-    except (ValueError,KeyError,TypeError) as exc: raise HTTPException(status_code=400,detail=str(exc)) from exc
+    errors = core.validate_records(payload.records)
+    if errors:
+        raise HTTPException(status_code=422, detail=errors)
+    try:
+        return {"result": core.analyze(payload.records)}
+    except (ValueError, KeyError, TypeError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.post("/discover")
+def discover(payload: DiscoverRequest) -> dict[str, Any]:
+    try:
+        provider = (
+            GreenhouseProvider(payload.board)
+            if payload.provider == "greenhouse"
+            else LeverProvider(payload.board)
+        )
+        jobs = provider.fetch_jobs()
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Public job-board request failed: {exc}") from exc
+
+    records = []
+    for job in jobs:
+        records.append({
+            **job,
+            "skills": extract_skills(job.get("description", "")),
+            "experience_years": 0,
+            "candidate_skills": payload.candidate_skills,
+            "candidate_experience_years": payload.candidate_experience_years,
+            "candidate_location": payload.candidate_location,
+            "candidate_employment_type": payload.candidate_employment_type,
+        })
+    return {"provider": payload.provider, "board": payload.board, "jobs_found": len(jobs), "ranked_jobs": core.analyze(records)}
+
+
+@app.post("/applications")
+def create_application(payload: CreateApplicationRequest):
+    try:
+        return _store().create(payload.job, payload.notes)
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@app.get("/applications")
+def list_applications():
+    return {"applications": _store().list()}
+
+
+@app.get("/applications/{job_id}")
+def get_application(job_id: str):
+    application = _store().get(job_id)
+    if application is None:
+        raise HTTPException(status_code=404, detail="application not found")
+    return application
+
+
+@app.post("/applications/{job_id}/transition")
+def transition_application(job_id: str, payload: TransitionRequest):
+    try:
+        return _store().transition(job_id, payload.target, human_approved=payload.human_approved)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
