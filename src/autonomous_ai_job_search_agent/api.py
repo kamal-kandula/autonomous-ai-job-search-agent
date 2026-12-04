@@ -26,6 +26,7 @@ class AnalyzeRequest(BaseModel):
 class DiscoverRequest(BaseModel):
     provider: str = Field(pattern="^(greenhouse|lever)$")
     board: str = Field(min_length=1, max_length=100)
+    company_name: str | None = Field(default=None, max_length=120)
     candidate_skills: list[str] = Field(default_factory=list)
     candidate_experience_years: float = Field(default=0, ge=0)
     candidate_location: str = ""
@@ -77,9 +78,9 @@ def analyze(payload: AnalyzeRequest):
 def discover(payload: DiscoverRequest) -> dict[str, Any]:
     try:
         provider = (
-            GreenhouseProvider(payload.board)
+            GreenhouseProvider(payload.board, company_name=payload.company_name)
             if payload.provider == "greenhouse"
-            else LeverProvider(payload.board)
+            else LeverProvider(payload.board, company_name=payload.company_name)
         )
         jobs = provider.fetch_jobs()
     except ValueError as exc:
