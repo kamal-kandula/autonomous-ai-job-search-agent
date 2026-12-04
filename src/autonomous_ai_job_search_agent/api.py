@@ -8,6 +8,8 @@ from pydantic import BaseModel, Field
 from . import core
 from .applications import ApplicationStore
 from .postgres_applications import PostgresApplicationStore
+from .cosmos_applications import CosmosApplicationStore
+from .telemetry import instrument_fastapi
 from .cache import RedisJobCache
 from .drafting import draft_application_material
 from .resume import extract_resume_text, parse_resume_text
@@ -19,6 +21,9 @@ app = FastAPI(
     version="2.0.0",
     description="Public ATS discovery, explainable candidate matching, and human-supervised application tracking.",
 )
+
+
+instrument_fastapi(app)
 
 
 class AnalyzeRequest(BaseModel):
@@ -60,8 +65,10 @@ def _store() -> ApplicationStore:
     backend = os.environ.get("APPLICATION_STORE_BACKEND", "sqlite").casefold()
     if backend == "postgres":
         return PostgresApplicationStore()
+    if backend == "cosmos":
+        return CosmosApplicationStore()
     if backend != "sqlite":
-        raise RuntimeError("APPLICATION_STORE_BACKEND must be sqlite or postgres")
+        raise RuntimeError("APPLICATION_STORE_BACKEND must be sqlite, postgres, or cosmos")
     return ApplicationStore(path)
 
 
