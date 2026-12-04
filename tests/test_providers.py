@@ -63,3 +63,13 @@ def test_board_identifiers_reject_url_injection():
         GreenhouseProvider("https://evil.example")
     with pytest.raises(ValueError):
         LeverProvider("../company")
+
+
+def test_company_label_overrides_board_token_in_normalized_greenhouse_job():
+    def opener(request, timeout):
+        return FakeResponse({"jobs": [{
+            "id": 1, "title": "Engineer", "location": {"name": "Remote"},
+            "content": "Python", "absolute_url": "https://example.org/job/1"
+        }]})
+    job = GreenhouseProvider("example-board", opener=opener, company_name="Example Inc").fetch_jobs()[0]
+    assert job["company"] == "Example Inc"
