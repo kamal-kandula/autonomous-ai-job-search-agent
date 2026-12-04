@@ -1,0 +1,28 @@
+[
+  {
+    "job_id": "role-001",
+    "company": "Northwind Analytics",
+    "title": "Senior Data Engineer",
+    "skills": ["Python", "SQL", "Spark", "Airflow", "BigQuery"],
+    "candidate_skills": ["Python", "SQL", "Spark", "Airflow"],
+    "experience_years": 5,
+    "candidate_experience_years": 4,
+    "location": "Remote",
+    "candidate_location": "Remote",
+    "employment_type": "Full-time",
+    "candidate_employment_type": "Full-time"
+  },
+  {
+    "job_id": "role-002",
+    "company": "Contoso Financial",
+    "title": "Analytics Engineer",
+    "skills": ["SQL", "dbt", "Snowflake"],
+    "candidate_skills": ["Python", "SQL", "Spark"],
+    "experience_years": 3,
+    "candidate_experience_years": 4,
+    "location": "New York",
+    "candidate_location": "Remote",
+    "employment_type": "Full-time",
+    "candidate_employment_type": "Full-time"
+  }
+]
