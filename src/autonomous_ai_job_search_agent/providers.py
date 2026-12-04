@@ -112,3 +112,16 @@ def extract_skills(text: str) -> list[str]:
         if re.search(pattern, lowered):
             found.append(skill)
     return sorted(found, key=str.casefold)
+
+
+def extract_required_experience(text: str) -> float:
+    """Extract an explicit minimum experience requirement; otherwise return zero."""
+    patterns = (
+        r"(\d+(?:\.\d+)?)\+?\s+years?\s+(?:of\s+)?(?:relevant\s+)?experience",
+        r"minimum\s+of\s+(\d+(?:\.\d+)?)\s+years?",
+    )
+    for pattern in patterns:
+        match = re.search(pattern, text, re.I)
+        if match:
+            return float(match.group(1))
+    return 0.0
