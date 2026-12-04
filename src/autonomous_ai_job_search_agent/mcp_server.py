@@ -10,6 +10,7 @@ from fastmcp import FastMCP
 from . import core
 from .applications import ApplicationStore
 from .postgres_applications import PostgresApplicationStore
+from .cosmos_applications import CosmosApplicationStore
 from .providers import GreenhouseProvider, LeverProvider, extract_required_experience, extract_skills
 
 mcp = FastMCP("Autonomous AI Job Search Agent")
@@ -18,8 +19,11 @@ mcp = FastMCP("Autonomous AI Job Search Agent")
 def _store() -> ApplicationStore:
     path = Path(os.environ.get("APPLICATION_DB_PATH", "data/applications.sqlite3"))
     path.parent.mkdir(parents=True, exist_ok=True)
-    if os.environ.get("APPLICATION_STORE_BACKEND", "sqlite").casefold() == "postgres":
+    backend = os.environ.get("APPLICATION_STORE_BACKEND", "sqlite").casefold()
+    if backend == "postgres":
         return PostgresApplicationStore()
+    if backend == "cosmos":
+        return CosmosApplicationStore()
     return ApplicationStore(path)
 
 
