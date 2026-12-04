@@ -10,6 +10,8 @@ from .applications import ApplicationStore
 from .postgres_applications import PostgresApplicationStore
 from .cosmos_applications import CosmosApplicationStore
 from .telemetry import instrument_fastapi
+from .agent import build_job_search_graph
+from .browser import fetch_public_job_page_sync
 from .cache import RedisJobCache
 from .drafting import draft_application_material
 from .resume import extract_resume_text, parse_resume_text
@@ -38,6 +40,11 @@ class DiscoverRequest(BaseModel):
     candidate_experience_years: float = Field(default=0, ge=0)
     candidate_location: str = ""
     candidate_employment_type: str = "Full-time"
+    orchestration: str = Field(default="direct", pattern="^(direct|langgraph)$")
+
+
+class BrowserInspectRequest(BaseModel):
+    url: str = Field(min_length=1, max_length=2048)
 
 
 class ResumeTextRequest(BaseModel):
@@ -106,6 +113,24 @@ def discover(payload: DiscoverRequest) -> dict[str, Any]:
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"Public job-board request failed: {exc}") from exc
 
+    if payload.orchestration == "langgraph":
+        try:
+            graph = build_job_search_graph()
+            result = graph.invoke({
+                "provider": payload.provider, "board": payload.board,
+                "company_name": payload.company_name,
+                "candidate_skills": payload.candidate_skills,
+                "candidate_experience_years": payload.candidate_experience_years,
+                "candidate_location": payload.candidate_location,
+                "candidate_employment_type": payload.candidate_employment_type,
+            })
+            jobs = result.get("discovered_jobs", jobs)
+            return {"provider": payload.provider, "board": payload.board,
+                    "jobs_found": len(jobs), "ranked_jobs": result.get("ranked_jobs", []),
+                    "orchestration": "langgraph"}
+        except RuntimeError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+
     records = []
     for job in jobs:
         records.append({
@@ -117,7 +142,8 @@ def discover(payload: DiscoverRequest) -> dict[str, Any]:
             "candidate_location": payload.candidate_location,
             "candidate_employment_type": payload.candidate_employment_type,
         })
-    return {"provider": payload.provider, "board": payload.board, "jobs_found": len(jobs), "ranked_jobs": core.analyze(records)}
+    return {"provider": payload.provider, "board": payload.board, "jobs_found": len(jobs),
+            "ranked_jobs": core.analyze(records), "orchestration": "direct"}
 
 
 @app.post("/applications")
@@ -179,3 +205,15 @@ def draft(payload: DraftRequest):
         raise HTTPException(status_code=503, detail="Install optional dependencies with pip install -e '.[llm]'") from exc
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.post("/browser/inspect")
+def inspect_job_page(payload: BrowserInspectRequest) -> dict[str, str]:
+    try:
+        return fetch_public_job_page_sync(payload.url)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Public ATS page inspection failed: {exc}") from exc
