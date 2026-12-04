@@ -5,7 +5,7 @@ import os
 
 
 def instrument_fastapi(app) -> bool:
-    if not os.environ.get("OTEL_EXPORTER_OTLP_ENDPOINT") and not os.environ.get("LANGFUSE_PUBLIC_KEY"):
+    if not os.environ.get("OTEL_EXPORTER_OTLP_ENDPOINT"):
         return False
     try:
         from opentelemetry import trace
