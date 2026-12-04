@@ -74,7 +74,7 @@ def _score_experience(candidate_years: float, required_years: float) -> float:
 
 
 def _score_category(candidate_value: str | None, required_value: str | None) -> float:
-    if not required_value or required_value.casefold() in {"any", "flexible"}:
+    if not required_value or required_value.casefold() in {"any", "flexible", "unknown", "not specified"}:
         return 1.0
     if not candidate_value:
         return 0.0
