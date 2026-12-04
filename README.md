@@ -1,91 +1,114 @@
-# Autonomous AI Job Search Agent
+# Autonomous AI Job Search & Application Agent
 
-A human-supervised job-search workflow that discovers public ATS postings, extracts role signals, ranks opportunities against a candidate profile, drafts application material from supplied evidence, and tracks each application in SQLite.
+An individual portfolio project for a human-supervised job-search workflow. It discovers public ATS postings, ranks roles against an evidence-based candidate profile, drafts application material, and tracks reviewed applications. It does not submit applications automatically.
 
 ## Implemented workflows
 
-### 1. Public job discovery
+### Public ATS discovery and caching
+- Read-only Greenhouse public board JSON and Lever public postings APIs.
+- Normalizes role title, company label, location, description, source, and posting URL.
+- Optional Redis cache with configurable TTL to reduce repeated public-board requests.
+- Optional Playwright page inspection restricted to approved HTTPS Greenhouse and Lever hostnames.
 
-Read-only adapters are implemented for:
+### Explainable matching
+- Scores skills, explicit minimum experience, location, and employment type.
+- Returns matched/missing skills and component scores.
+- Direct FastAPI workflow or an optional LangGraph discovery-and-ranking workflow.
+- Skill extraction is an exact-vocabulary baseline, not a semantic skill ontology.
 
-- **Greenhouse:** public board JSON endpoint.
-- **Lever:** public postings JSON endpoint.
+### Resume parsing and grounded drafting
+- Parses TXT/Markdown by default; optional PDF and DOCX parsing.
+- Extracts skills from a transparent vocabulary and years only when an explicit numeric experience statement is present.
+- Uses the Anthropic Messages API for application-email drafting constrained to supplied resume and job facts.
+- Drafts are always marked for human review; no automatic submission.
 
-The adapters normalize job IDs, company/board, title, location, employment type where available, description, URL, and source metadata. No login, authenticated scraping, CAPTCHA bypass, or automatic job-board submission is performed.
+### Application tracking
+- Human-gated state transitions: discovered → analyzed → drafted → approved → submitted.
+- SQLite is the default local store.
+- Optional PostgreSQL and Azure Cosmos DB tracker backends.
+- Approval is required before approved/submitted transitions. Submitted is a human-attested tracker state, not an ATS submission.
 
-### 2. Explainable job matching
+### Agent and integration interfaces
+- FastMCP server exposes public job discovery, ranking, application tracking, and status lookup tools.
+- LangGraph orchestrates public discovery and ranking.
+- React + TypeScript + Vite frontend calls the FastAPI discovery endpoint and displays ranked opportunities.
+- OpenTelemetry FastAPI instrumentation and Langfuse client helper are available as optional observability integrations.
+- Dockerfile and Kubernetes Deployment/Service/PVC manifests are included.
 
-The matcher scores four explicit dimensions:
+## Technology stack
 
-- Required skills, extracted from a transparent skill vocabulary
-- Minimum experience, only when an explicit years requirement is found in the description
-- Location
-- Employment type
+Python, FastAPI, FastMCP, LangGraph, Anthropic Claude, Greenhouse API, Lever API, PostgreSQL, Azure Cosmos DB, Redis, Playwright, React, TypeScript, Docker, Kubernetes, OpenTelemetry, Langfuse, SQLite.
 
-Default weights are 55%, 25%, 10%, and 10%. Results include component scores and matched/missing skills. Skill extraction is a vocabulary baseline, not a semantic skill model; missing requirements in a job description are not treated as proof that a skill is unnecessary.
+Optional dependencies are separated into extras so the basic API and offline tests remain lightweight.
 
-### 3. Resume parsing
-
-The text parser extracts known skills and experience only when a numeric years-of-experience statement is present. TXT and Markdown work with the base install. PDF and DOCX support is optional.
-
-```bash
-pip install -e ".[documents]"
-```
-
-`POST /resume/parse` accepts resume text and returns an explainable candidate profile. The parser does not infer employers, education, dates, seniority, or work authorization.
-
-### 4. Evidence-grounded application drafting
-
-`POST /draft` uses the Anthropic Messages API to draft an application email using the supplied resume text and job description. The prompt prohibits inventing employers, dates, achievements, metrics, tools, certifications, or work authorization. The API marks every output as requiring human review.
-
-Install the optional LLM dependency and configure the key:
-
-```bash
-pip install -e ".[llm]"
-export ANTHROPIC_API_KEY="your-key"
-export ANTHROPIC_MODEL="claude-sonnet-4-5"
-```
-
-A generated draft is not submitted automatically.
-
-### 5. Persistent application tracking
-
-Applications are stored in SQLite. The workflow is:
-
-`discovered → analyzed → drafted → approved → submitted`
-
-A human approval flag is required for both the `approved` and `submitted` transitions. The `submitted` state is a manually attested tracker state; this repository does not send applications to ATS platforms.
-
-## Setup and run
+## Setup
 
 Requires Python 3.10+.
 
 ```bash
 python -m venv .venv
 source .venv/bin/activate
-# Windows PowerShell: .venv\\Scripts\\Activate.ps1
-python -m pip install -e ".[dev,documents,llm]"
+python -m pip install -e ".[dev,documents,llm,agentic,mcp]"
 uvicorn autonomous_ai_job_search_agent.api:app --reload
 ```
 
-Open `http://127.0.0.1:8000/docs`.
+Open http://127.0.0.1:8000/docs.
+
+## React frontend
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Set VITE_API_URL if the API is not running at http://localhost:8000.
+
+## Optional integrations
+
+Install only the integrations you plan to run:
+
+```bash
+python -m pip install -e ".[postgres,redis,cosmos,browser,observability]"
+```
+
+- PostgreSQL: set APPLICATION_STORE_BACKEND=postgres and DATABASE_URL.
+- Cosmos DB: set APPLICATION_STORE_BACKEND=cosmos, COSMOS_ENDPOINT, COSMOS_KEY, and optionally COSMOS_DATABASE/COSMOS_CONTAINER.
+- Redis: set REDIS_URL to enable public ATS response caching.
+- Playwright: install a Chromium browser with playwright install chromium. POST /browser/inspect accepts only HTTPS Greenhouse and Lever job-board hosts.
+- OpenTelemetry: set OTEL_EXPORTER_OTLP_ENDPOINT to enable FastAPI tracing.
+- Langfuse: set LANGFUSE_PUBLIC_KEY and LANGFUSE_SECRET_KEY, then use get_langfuse_client from the telemetry module.
+
+## LangGraph workflow
+
+POST /discover accepts orchestration=langgraph to execute the discovery-and-ranking graph. Install the agentic extra first. Direct mode remains the lightweight default.
+
+## FastMCP server
+
+Run the MCP tool server locally:
+
+```bash
+python -m pip install -e ".[mcp]"
+python -m autonomous_ai_job_search_agent.mcp_server
+```
+
+Tools expose public ATS discovery, matching, tracker creation, and tracker status. No tool submits an application.
 
 ## API overview
 
 | Endpoint | Purpose |
 |---|---|
-| `POST /discover` | Fetch public Greenhouse or Lever postings and rank them against candidate attributes |
-| `POST /analyze` | Rank supplied job records |
-| `POST /resume/parse` | Extract skills and explicit experience from resume text |
-| `POST /draft` | Generate an application email draft from resume and job evidence |
-| `POST /applications` | Add a job to the persistent tracker |
-| `GET /applications` | List tracked applications |
-| `GET /applications/{job_id}` | Retrieve one application |
-| `POST /applications/{job_id}/transition` | Advance the workflow; approval is required for approval/submission states |
+| POST /discover | Fetch public Greenhouse/Lever postings and rank them |
+| POST /analyze | Rank supplied job records |
+| POST /resume/parse | Extract skills and explicit experience from resume text |
+| POST /draft | Draft an evidence-constrained application email |
+| POST /browser/inspect | Inspect an approved public ATS job page with Playwright |
+| POST /applications | Add a job to the application tracker |
+| GET /applications | List tracked applications |
+| GET /applications/{job_id} | Retrieve one application |
+| POST /applications/{job_id}/transition | Advance workflow with human approval where required |
 
-### Discover jobs
-
-Example `POST /discover` body:
+### Example discovery request
 
 ```json
 {
@@ -95,37 +118,12 @@ Example `POST /discover` body:
   "candidate_skills": ["Python", "SQL", "Spark"],
   "candidate_experience_years": 4,
   "candidate_location": "Remote - US",
-  "candidate_employment_type": "Full-time"
+  "candidate_employment_type": "Full-time",
+  "orchestration": "direct"
 }
 ```
 
-The `board` value is the public Greenhouse board token or Lever site slug. Use `company_name` to provide the human-readable company label returned with the normalized jobs; if omitted, the board token or site slug is used.
-
-### Track an application
-
-Create an application with the normalized job object returned by discovery:
-
-```json
-{
-  "job": {
-    "job_id": "greenhouse:123",
-    "company": "example",
-    "title": "Data Engineer",
-    "url": "https://boards.greenhouse.io/example/jobs/123"
-  },
-  "notes": "Review the role and tailor the resume."
-}
-```
-
-Advance it with `POST /applications/greenhouse:123/transition` and a target status. Set `human_approved: true` only after the candidate has reviewed and approved the transition.
-
-## Configuration
-
-| Variable | Default | Purpose |
-|---|---|---|
-| `APPLICATION_DB_PATH` | `data/applications.sqlite3` | Persistent application tracker |
-| `ANTHROPIC_API_KEY` | unset | Required for LLM drafting |
-| `ANTHROPIC_MODEL` | `claude-sonnet-4-5` | Draft generation model |
+The board value is a public Greenhouse board token or Lever site slug. Set orchestration to langgraph to use the graph workflow.
 
 ## Tests
 
@@ -134,20 +132,16 @@ pytest -q
 python -m compileall -q src tests
 ```
 
-Provider tests use mocked HTTP responses and do not call live job boards. Resume and matching tests are offline. Drafting tests use a fake client; live drafting requires an Anthropic key.
+Provider tests use mocked HTTP responses. Offline tests do not call live job boards, LLMs, databases, Redis, or browsers.
 
-## Technology
+## Boundaries and limitations
 
-Python, FastAPI, Pydantic, SQLite, Greenhouse public board API, Lever public postings API, Anthropic Messages API (optional), pypdf/python-docx (optional), pytest.
-
-## Operational boundaries
-
-- Public job-board availability and schemas can change; adapters surface upstream errors rather than pretending a fetch succeeded.
-- Skill extraction is exact-vocabulary matching, not an embedding-based or LLM-based skill ontology.
-- Experience matching uses only explicit numeric requirements found in posting text.
-- Location and employment-type matching are exact normalized string comparisons; users should normalize candidate preferences to the board's wording.
-- The service has no authentication or multi-user isolation. Keep it local or add access controls before exposing it.
-- Application submission is not automated. The tracker records a human-attested state only.
+- No authenticated ATS scraping, CAPTCHA bypass, or automatic job application submission.
+- Matching scores are heuristic relevance signals, not hiring recommendations.
+- Experience extraction only recognizes explicit numeric year requirements.
+- The API has no built-in user authentication or tenant isolation; keep it local or add access controls before public deployment.
+- PostgreSQL, Cosmos DB, Redis, Playwright, LangGraph, and observability integrations require their respective external services/configuration.
+- The React UI currently covers job discovery and ranking; application review and tracking are available through the API/MCP tools.
 
 ## License
 
