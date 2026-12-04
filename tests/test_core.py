@@ -68,3 +68,9 @@ def test_validation_reports_invalid_skills_and_experience():
 
 def test_empty_input_returns_empty_ranking():
     assert core.analyze([]) == []
+
+
+def test_unknown_job_board_fields_are_neutral_not_penalties():
+    result = core.analyze([job(location="unknown", employment_type="unknown")])[0]
+    assert result["score_breakdown"]["location"] == 1.0
+    assert result["score_breakdown"]["employment_type"] == 1.0
