@@ -31,10 +31,11 @@ def _plain_text(value: str | None) -> str:
 class GreenhouseProvider:
     """Fetch open roles from one public Greenhouse board token."""
 
-    def __init__(self, board_token: str, opener: Callable[..., Any] = urlopen):
+    def __init__(self, board_token: str, opener: Callable[..., Any] = urlopen, company_name: str | None = None):
         if not _TOKEN.fullmatch(board_token):
             raise ValueError("invalid Greenhouse board token")
         self.board_token, self.opener = board_token, opener
+        self.company_name = company_name or board_token
 
     def fetch_jobs(self) -> list[dict[str, Any]]:
         payload = _fetch_json(
@@ -49,7 +50,7 @@ class GreenhouseProvider:
             jobs.append({
                 "job_id": f"greenhouse:{item.get('id')}",
                 "provider": "greenhouse",
-                "company": self.board_token,
+                "company": self.company_name,
                 "title": item.get("title", ""),
                 "location": location,
                 "employment_type": "unknown",
@@ -65,10 +66,11 @@ class GreenhouseProvider:
 class LeverProvider:
     """Fetch open roles from one public Lever site slug."""
 
-    def __init__(self, site_slug: str, opener: Callable[..., Any] = urlopen):
+    def __init__(self, site_slug: str, opener: Callable[..., Any] = urlopen, company_name: str | None = None):
         if not _TOKEN.fullmatch(site_slug):
             raise ValueError("invalid Lever site slug")
         self.site_slug, self.opener = site_slug, opener
+        self.company_name = company_name or site_slug
 
     def fetch_jobs(self) -> list[dict[str, Any]]:
         payload = _fetch_json(
@@ -81,7 +83,7 @@ class LeverProvider:
             jobs.append({
                 "job_id": f"lever:{item.get('id')}",
                 "provider": "lever",
-                "company": self.site_slug,
+                "company": self.company_name,
                 "title": item.get("text", ""),
                 "location": categories.get("location", ""),
                 "employment_type": categories.get("commitment", "unknown"),
