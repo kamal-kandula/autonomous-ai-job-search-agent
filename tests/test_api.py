@@ -29,6 +29,7 @@ def test_discover_ranks_normalized_public_jobs(monkeypatch):
     response = client.post("/discover", json={
         "provider": "greenhouse",
         "board": "example",
+        "company_name": "Example Incorporated",
         "candidate_skills": ["Python", "SQL"],
         "candidate_experience_years": 3,
         "candidate_location": "Remote",
@@ -38,6 +39,7 @@ def test_discover_ranks_normalized_public_jobs(monkeypatch):
     payload = response.json()
     assert payload["jobs_found"] == 1
     assert payload["ranked_jobs"][0]["job_id"] == "greenhouse:1"
+    assert payload["ranked_jobs"][0]["company"] == "Example Incorporated"
     assert payload["ranked_jobs"][0]["matched_skills"] == ["python", "sql"]
 
 
