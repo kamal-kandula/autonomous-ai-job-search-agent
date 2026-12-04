@@ -26,6 +26,8 @@ def build_job_search_graph():
         raise RuntimeError("LangGraph workflow requires pip install -e '.[agentic]'") from exc
 
     def discover(state: JobSearchState) -> JobSearchState:
+        if state.get("discovered_jobs") is not None:
+            return {"discovered_jobs": state["discovered_jobs"]}
         provider_cls = GreenhouseProvider if state["provider"] == "greenhouse" else LeverProvider
         provider = provider_cls(state["board"], company_name=state.get("company_name"))
         return {"discovered_jobs": provider.fetch_jobs()}
