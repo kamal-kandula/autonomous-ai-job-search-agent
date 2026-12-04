@@ -22,9 +22,9 @@ def _fetch_json(url: str, opener: Callable[..., Any] = urlopen) -> Any:
 def _plain_text(value: str | None) -> str:
     if not value:
         return ""
-    value = re.sub(r"(?is)<(script|style).*?>.*?</\\1>", " ", value)
+    value = re.sub(r"(?is)<(script|style).*?>.*?</\1>", " ", value)
     value = re.sub(r"(?s)<[^>]+>", " ", value)
-    return re.sub(r"\\s+", " ", value).strip()
+    return re.sub(r"\s+", " ", value).strip()
 
 
 class GreenhouseProvider:
